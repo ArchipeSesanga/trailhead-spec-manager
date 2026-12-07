@@ -3,6 +3,7 @@ import { useLoaderData, useNavigate, useNavigation } from "react-router";
 import { useAppBridge } from "@shopify/app-bridge-react";
 import { authenticate } from "../shopify.server";
 import { formatWeight, missingSpecs, parseMaterials } from "../lib/specs";
+import { ensureSpecDefinitions } from "../lib/definitions.server";
 
 const PAGE_SIZE = 10;
 
@@ -45,6 +46,7 @@ type ProductSpecsResponse = {
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin } = await authenticate.admin(request);
+  const setupProblems = await ensureSpecDefinitions(admin);
 
   const url = new URL(request.url);
   const after = url.searchParams.get("after");
@@ -65,6 +67,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   }
 
   return {
+    setupProblems,
     pageInfo: products.pageInfo,
     rows: products.nodes.map((product) => ({
       id: product.id,
@@ -83,7 +86,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 };
 
 export default function Index() {
-  const { rows, pageInfo } = useLoaderData<typeof loader>();
+  const { rows, pageInfo, setupProblems } = useLoaderData<typeof loader>();
   const navigate = useNavigate();
   const navigation = useNavigation();
   const shopify = useAppBridge();
@@ -101,6 +104,14 @@ export default function Index() {
       <s-button slot="primary-action" variant="primary" onClick={editAProduct}>
         Edit a product
       </s-button>
+
+      {setupProblems.length > 0 && (
+        <s-banner tone="critical" heading="Spec Manager isn't fully set up on this store">
+          {setupProblems.map((problem) => (
+            <s-paragraph key={problem}>{problem}</s-paragraph>
+          ))}
+        </s-banner>
+      )}
 
       <s-section>
         <s-table
